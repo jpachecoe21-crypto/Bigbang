@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Big Bang VR — Teoría del Origen del Universo</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow:hidden; font-family:'Courier New',monospace; color:#fff; }
+canvas { display:block; }
+
+/* ── HUD bottom ───────────────────────────────────── */
+#hud { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); text-align:center; pointer-events:none; z-index:20; }
+#phase-name { font-size:12px; letter-spacing:5px; text-transform:uppercase; color:rgba(255,255,255,0.75); text-shadow:0 0 18px rgba(140,200,255,0.8); transition:opacity 0.7s; }
+#cosmic-time { margin-top:5px; font-size:9px; letter-spacing:3px; color:rgba(160,210,255,0.4); transition:opacity 0.7s; }
+
+/* ── Progress bar ─────────────────────────────────── */
+#progress-bar { position:fixed; bottom:78px; left:50%; transform:translateX(-50%); width:220px; height:1px; background:rgba(255,255,255,0.08); pointer-events:none; z-index:20; }
+#progress-fill { height:100%; background:rgba(140,200,255,0.55); width:0%; transition:width 0.3s; }
+
+/* ── Controls bar ─────────────────────────────────── */
+#controls {
+  position:fixed; bottom:22px; left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:10px; z-index:100;
+}
+.ctrl-btn {
+  background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.18);
+  color:rgba(255,255,255,0.7); padding:8px 16px; font-size:10px;
+  letter-spacing:3px; text-transform:uppercase; cursor:pointer;
+  font-family:'Courier New',monospace; transition:all 0.25s;
+}
+.ctrl-btn:hover { background:rgba(140,200,255,0.12); border-color:rgba(140,200,255,0.5); color:rgba(140,200,255,1); }
+#btn-pause { min-width:110px; }
+#btn-pause.paused { border-color:rgba(100,255,160,0.5); color:rgba(100,255,160,1); background:rgba(100,255,160,0.08); }
+#vr-btn { background:rgba(0,130,255,0.07); border:1px solid rgba(0,150,255,0.42); color:rgba(80,200,255,1); padding:8px 20px; font-size:9px; letter-spacing:3px; text-transform:uppercase; cursor:pointer; font-family:'Courier New',monospace; transition:all 0.25s; }
+#vr-btn:hover { background:rgba(0,130,255,0.2); }
+
+/* ── PAUSE indicator ──────────────────────────────── */
+#pause-badge {
+  position:fixed; top:24px; left:50%; transform:translateX(-50%);
+  font-size:9px; letter-spacing:5px; color:rgba(100,255,160,0.7);
+  text-transform:uppercase; z-index:30; opacity:0; transition:opacity 0.3s;
+  pointer-events:none;
+}
+#pause-badge.visible { opacity:1; }
+
+/* ── Scientific info panel ────────────────────────── */
+#info-panel {
+  position:fixed; top:50%; right:-400px;
+  transform:translateY(-50%);
+  width:360px; max-height:85vh; overflow-y:auto;
+  background:rgba(4,8,18,0.92);
+  border:1px solid rgba(140,200,255,0.18);
+  border-right:none;
+  padding:28px 26px;
+  transition:right 0.45s cubic-bezier(0.4,0,0.2,1);
+  z-index:40;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(140,200,255,0.3) transparent;
+}
+#info-panel.visible { right:0; }
+
+#info-header { margin-bottom:20px; padding-bottom:16px; border-bottom:1px solid rgba(140,200,255,0.12); }
+#info-phase  { font-size:13px; letter-spacing:4px; text-transform:uppercase; color:rgba(255,255,255,0.9); margin-bottom:4px; }
+#info-cosmic { font-size:9px; letter-spacing:3px; color:rgba(140,200,255,0.5); }
+
+.data-row { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; gap:12px; }
+.data-label { font-size:8px; letter-spacing:3px; text-transform:uppercase; color:rgba(255,255,255,0.35); flex-shrink:0; }
+.data-val { font-size:11px; letter-spacing:1px; color:rgba(140,220,255,0.9); text-align:right; }
+
+#info-desc { font-size:11px; line-height:1.7; color:rgba(255,255,255,0.65); margin:16px 0 14px; font-family:sans-serif; letter-spacing:0; }
+
+#info-facts { list-style:none; padding:0; }
+#info-facts li {
+  font-size:10px; line-height:1.65; color:rgba(200,230,255,0.6);
+  padding:6px 0 6px 14px; border-left:2px solid rgba(140,200,255,0.25);
+  margin-bottom:8px; font-family:sans-serif; letter-spacing:0;
+}
+
+#info-hint { margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); font-size:8px; letter-spacing:2px; color:rgba(255,255,255,0.2); text-transform:uppercase; text-align:center; }
+
+/* ── Flash / Start screen ─────────────────────────── */
+#flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:160; }
+#start-screen { position:fixed; inset:0; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:200; transition:opacity 1.4s; }
+#s-label  { font-size:10px; letter-spacing:8px; color:rgba(130,190,255,0.45); margin-bottom:18px; text-transform:uppercase; }
+#s-title  { font-size:30px; letter-spacing:8px; color:rgba(255,255,255,0.92); text-transform:uppercase; text-shadow:0 0 50px rgba(90,160,255,0.6); margin-bottom:6px; }
+#s-sub    { font-size:9px; letter-spacing:4px; color:rgba(255,255,255,0.22); margin-bottom:62px; }
+#s-btn    { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.22); color:rgba(255,255,255,0.75); padding:13px 42px; font-size:10px; letter-spacing:5px; text-transform:uppercase; cursor:pointer; font-family:'Courier New',monospace; transition:all 0.3s; }
+#s-btn:hover { background:rgba(90,160,255,0.12); border-color:rgba(90,160,255,0.55); color:rgba(140,210,255,1); box-shadow:0 0 28px rgba(90,160,255,0.18); }
+#s-hint   { position:absolute; bottom:36px; font-size:8px; letter-spacing:3px; color:rgba(255,255,255,0.17); text-transform:uppercase; }
+</style>
+</head>
+<body>
+
+<div id="flash"></div>
+
+<div id="start-screen">
+  <div id="s-label">Física · Cosmología · WebXR</div>
+  <div id="s-title">El Big Bang</div>
+  <div id="s-sub">Teoría del Origen del Universo Observable</div>
+  <button id="s-btn">◉  Iniciar Simulación</button>
+  <div id="s-hint">Arrastra para mirar · Espacio = pausa · ← → fases · Quest: VR</div>
+</div>
+
+<div id="pause-badge">⏸ &nbsp; pausado</div>
+
+<div id="info-panel">
+  <div id="info-header">
+    <div id="info-phase"></div>
+    <div id="info-cosmic"></div>
+  </div>
+  <div class="data-row"><span class="data-label">Temperatura</span><span class="data-val" id="info-temp"></span></div>
+  <div class="data-row"><span class="data-label">Densidad</span>    <span class="data-val" id="info-density"></span></div>
+  <div id="info-desc"></div>
+  <ul id="info-facts"></ul>
+  <div id="info-hint">Espacio · pausa/reanudar &nbsp;|&nbsp; ← → · cambiar fase</div>
+</div>
+
+<div id="hud">
+  <div id="phase-name"></div>
+  <div id="cosmic-time"></div>
+</div>
+<div id="progress-bar"><div id="progress-fill"></div></div>
+
+<div id="controls">
+  <button class="ctrl-btn" id="btn-prev">◀</button>
+  <button class="ctrl-btn" id="btn-pause">⏸ &nbsp;Pausar</button>
+  <button class="ctrl-btn" id="btn-next">▶</button>
+  <button id="vr-btn" style="display:none">◈ VR</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// ══════════════════════════════════════════════════════════════
+// PHASE DATA  (scientific content for classroom)
+// ══════════════════════════════════════════════════════════════
+const BANG_T   = 3.0;
+const GALAXY_T = 62.0;
+const NEBULA_T = 74.0;
+const SIM_END  = 95.0;
+
+const PHASES = [
+  {
+    t:0, name:'La Nada', cosmic:'antes del tiempo',
+    temp:'—', density:'—',
+    desc:'No existe espacio, tiempo ni energía. Las leyes de la física no tienen aplicación posible.',
+    facts:['El universo no "estaba" en ningún lugar — el espacio mismo no existía','El tiempo no transcurría','La física cuántica sugiere que este estado pudo ser inestable']
+  },
+  {
+    t:BANG_T, name:'Gran Explosión', cosmic:'t < 10⁻³⁵ s',
+    temp:'~10³² K', density:'~10⁹⁶ kg/m³',
+    desc:'Toda la energía del universo observable surge de una singularidad de densidad y temperatura infinitas.',
+    facts:['Temperatura de Planck: el límite absoluto de la física conocida','El espacio-tiempo comienza a existir en este instante','No hay materia — solo energía pura y espacio-tiempo en expansión']
+  },
+  {
+    t:BANG_T+4, name:'Inflación Cósmica', cosmic:'t ≈ 10⁻³² s',
+    temp:'~10²⁷ K', density:'decrece exponencialmente',
+    desc:'El universo se expande más rápido que la velocidad de la luz durante una fracción de segundo.',
+    facts:['En 10⁻³² s el universo aumenta ~10²⁶ veces su tamaño','Las fluctuaciones cuánticas "congeladas" serán las semillas de las galaxias','Propuesta por Alan Guth en 1980 para explicar la homogeneidad del universo']
+  },
+  {
+    t:BANG_T+12, name:'Quark-Gluon Plasma', cosmic:'t ≈ 10⁻⁶ s',
+    temp:'~10¹² K', density:'~10¹⁸ kg/m³',
+    desc:'Quarks y gluones forman un plasma primordial. Nacen los primeros protones y neutrones.',
+    facts:['Por cada 1,000,000,001 partículas de antimateria hubo 1,000,000,002 de materia','Esa asimetría mínima es la razón de que exista el universo material','La antimateria se anuló con la materia — el resto somos nosotros']
+  },
+  {
+    t:BANG_T+24, name:'Nucleosíntesis Primordial', cosmic:'t ≈ 3 minutos',
+    temp:'~10⁹ K', density:'~10⁴ kg/m³',
+    desc:'Protones y neutrones se fusionan formando los primeros núcleos atómicos del universo.',
+    facts:['Composición resultante: ~75% Hidrógeno, ~25% Helio-4 (en masa)','Trazas de deuterio, helio-3 y litio-7','El proceso dura ~20 minutos — luego la temperatura es demasiado baja para la fusión']
+  },
+  {
+    t:BANG_T+38, name:'Recombinación Cósmica', cosmic:'t ≈ 380,000 años',
+    temp:'~3,000 K', density:'~10⁻²¹ kg/m³',
+    desc:'Los electrones se unen a los núcleos formando los primeros átomos. El universo se vuelve transparente.',
+    facts:['Nace la Radiación Cósmica de Fondo (CMB) — aún detectable hoy a 2.725 K','Por primera vez la luz puede viajar libremente por el universo','Confirmada por el satélite WMAP (2003) y Planck (2009-2013)']
+  },
+  {
+    t:BANG_T+52, name:'Primeras Estrellas', cosmic:'t ≈ 200 millones de años',
+    temp:'~100 K', density:'~10⁻²⁷ kg/m³',
+    desc:'La gravedad colapsa nubes de hidrógeno formando las primeras estrellas — las Población III.',
+    facts:['Son masivas (100–1000 masas solares), azules y de vida corta','No contienen metales — solo H y He primordiales','Al explotar como supernovas forjan los primeros elementos pesados: C, O, Fe...']
+  },
+  {
+    t:GALAXY_T, name:'Formación de Galaxias', cosmic:'t ≈ 1,000 millones de años',
+    temp:'~20 K', density:'~10⁻²⁷ kg/m³',
+    desc:'Las primeras galaxias se ensamblan por gravedad. La materia oscura actúa como andamiaje.',
+    facts:['La Vía Láctea comenzó a formarse hace ~13,200 millones de años','Las galaxias se organizan en filamentos y vacíos — la "tela cósmica"','La materia oscura (27% del universo) define la estructura a gran escala']
+  },
+  {
+    t:NEBULA_T, name:'Nebulosas y Cúmulos', cosmic:'t ≈ 5,000 millones de años',
+    temp:'10 – 10,000 K', density:'10⁻²³ – 10⁻¹⁷ kg/m³',
+    desc:'Estrellas masivas explotan como supernovas creando nebulosas y sembrando el universo con elementos.',
+    facts:['Las nebulosas son las "guarderías estelares" donde nacen nuevas generaciones de estrellas','Todos los átomos de tu cuerpo (salvo H) fueron forjados en el interior de estrellas','El oxígeno, carbono, hierro y calcio que te componen nacieron en supernovas']
+  },
+  {
+    t:BANG_T+84, name:'Universo Moderno', cosmic:'t ≈ 13,800 millones de años',
+    temp:'2.725 K', density:'~9.47×10⁻²⁷ kg/m³',
+    desc:'Nuestro universo actual: ~2 billones de galaxias, acelerando su expansión por la energía oscura.',
+    facts:['La energía oscura (68%) acelera la expansión — descubierta en 1998 (Nobel 2011)','El Sol y la Tierra se formaron hace ~4,600 millones de años','En ~5,000 millones de años la Vía Láctea colisionará con la galaxia de Andrómeda']
+  },
+];
+
+// ══════════════════════════════════════════════════════════════
+// SHADERS
+// ══════════════════════════════════════════════════════════════
+const VERT=`
+uniform float uAge;uniform float uBurst;uniform float uFade;
+attribute vec3 vel;attribute float tempOff;attribute float sz;
+varying float vT;varying float vAlpha;
+void main(){
+  float age=max(0.0,uAge),speed=length(vel);
+  vec3 dir=normalize(vel);
+  float dist=speed*(age*9.0/(1.0+age*0.62)+pow(max(age,0.001),0.48)*3.5);
+  vec3 tgt=normalize(cross(dir,vec3(0,1,0)+dir*0.001));
+  vec3 pos=dir*dist+tgt*sin(vel.x*4.1+age*0.18)*0.05*min(age,8.0)*dist;
+  float gT=max(0.0,1.0-age*0.012);
+  vT=clamp(gT*(0.77+0.23*tempOff),0.0,1.0);
+  vAlpha=clamp(1.0-length(pos)/390.0,0.03,1.0)*uBurst*uFade;
+  vec4 mv=modelViewMatrix*vec4(pos,1.0);
+  gl_PointSize=clamp(sz*(1.0+4.5*exp(-age*1.7))*200.0/max(-mv.z,0.5),0.2,60.0);
+  gl_Position=projectionMatrix*mv;
+}`;
+const FRAG=`
+varying float vT;varying float vAlpha;
+vec3 heatColor(float t){
+  if(t>0.88)return mix(vec3(0.70,0.85,1.0),vec3(1,1,1),(t-0.88)/0.12);
+  if(t>0.68)return mix(vec3(1.0,0.88,0.18),vec3(0.70,0.85,1.0),(t-0.68)/0.20);
+  if(t>0.43)return mix(vec3(1.0,0.32,0.04),vec3(1.0,0.88,0.18),(t-0.43)/0.25);
+  if(t>0.18)return mix(vec3(0.44,0.02,0.10),vec3(1.0,0.32,0.04),(t-0.18)/0.25);
+  return mix(vec3(0.06,0.0,0.18),vec3(0.44,0.02,0.10),t/0.18);
+}
+void main(){
+  vec2 uv=gl_PointCoord-0.5;float d=length(uv);if(d>0.5)discard;
+  float a=(smoothstep(0.5,0.0,d)+smoothstep(0.5,0.25,d)*0.28)*vAlpha*0.88;
+  gl_FragColor=vec4(heatColor(vT),a);
+}`;
+
+const SHOCK_VERT=`varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`;
+const SHOCK_FRAG=`uniform float uOp;varying vec3 vN;void main(){float r=1.0-abs(dot(vN,vec3(0,0,1)));gl_FragColor=vec4(0.78,0.92,1.0,pow(r,1.6)*uOp);}`;
+
+const STAR_VERT=`uniform float uFade;attribute float sz;attribute float bright;varying float vB;
+void main(){vB=bright*uFade;vec4 mv=modelViewMatrix*vec4(position,1.0);gl_PointSize=clamp(sz*140.0/max(-mv.z,1.0),0.15,5.0);gl_Position=projectionMatrix*mv;}`;
+const STAR_FRAG=`varying float vB;
+void main(){vec2 uv=gl_PointCoord-0.5;float d=length(uv);if(d>0.5)discard;gl_FragColor=vec4(0.78,0.90,1.0,smoothstep(0.5,0.0,d)*vB*0.55);}`;
+
+const GALAXY_VERT=`
+uniform float uOp;uniform float uRot;uniform float uTime;uniform vec3 uCen;
+attribute vec3 aCol;attribute float sz;attribute float twink;
+varying vec3 vC;varying float vA;
+void main(){
+  float cs=cos(uRot),sn=sin(uRot);
+  vec3 p=vec3(position.x*cs-position.z*sn,position.y,position.x*sn+position.z*cs);
+  float tw=1.0+0.18*sin(uTime*(1.5+twink*4.0)+twink*6.28318);
+  vC=aCol;vA=uOp*tw;
+  vec4 mv=modelViewMatrix*vec4(p+uCen,1.0);
+  gl_PointSize=clamp(sz*tw*140.0/max(-mv.z,1.0),0.15,7.0);
+  gl_Position=projectionMatrix*mv;
+}`;
+const GALAXY_FRAG=`varying vec3 vC;varying float vA;
+void main(){vec2 uv=gl_PointCoord-0.5;float d=length(uv);if(d>0.5)discard;gl_FragColor=vec4(vC,smoothstep(0.5,0.0,d)*vA);}`;
+
+// ══════════════════════════════════════════════════════════════
+// SCENE
+// ══════════════════════════════════════════════════════════════
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,0.003,2500);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+// ── Main particles ─────────────────────────────────
+const mainMat=new THREE.ShaderMaterial({
+  uniforms:{uAge:{value:-99},uBurst:{value:0},uFade:{value:1}},
+  vertexShader:VERT,fragmentShader:FRAG,
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+});
+(function(){
+  const N=55000,geo=new THREE.BufferGeometry();
+  const pos=new Float32Array(N*3),vel=new Float32Array(N*3),tOff=new Float32Array(N),sz=new Float32Array(N);
+  for(let i=0;i<N;i++){
+    const th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1),sp=0.2+Math.pow(Math.random(),0.35)*3.4;
+    vel[i*3]=Math.sin(ph)*Math.cos(th)*sp;vel[i*3+1]=Math.sin(ph)*Math.sin(th)*sp;vel[i*3+2]=Math.cos(ph)*sp;
+    tOff[i]=Math.random();sz[i]=0.5+Math.random()*2.0;
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('vel',new THREE.BufferAttribute(vel,3));
+  geo.setAttribute('tempOff',new THREE.BufferAttribute(tOff,1));
+  geo.setAttribute('sz',new THREE.BufferAttribute(sz,1));
+  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1500);
+  const pts=new THREE.Points(geo,mainMat);pts.frustumCulled=false;scene.add(pts);
+})();
+
+// ── Background stars (hidden until after bang) ─────
+const starMat=new THREE.ShaderMaterial({
+  uniforms:{uFade:{value:0}},
+  vertexShader:STAR_VERT,fragmentShader:STAR_FRAG,
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+});
+(function(){
+  const N=7000,geo=new THREE.BufferGeometry();
+  const pos=new Float32Array(N*3),sz=new Float32Array(N),br=new Float32Array(N);
+  for(let i=0;i<N;i++){
+    const r=650+Math.random()*700,th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);
+    pos[i*3]=r*Math.sin(ph)*Math.cos(th);pos[i*3+1]=r*Math.sin(ph)*Math.sin(th);pos[i*3+2]=r*Math.cos(ph);
+    sz[i]=0.3+Math.random()*1.3;br[i]=0.15+Math.random()*0.85;
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('sz',new THREE.BufferAttribute(sz,1));
+  geo.setAttribute('bright',new THREE.BufferAttribute(br,1));
+  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(),2500);
+  const pts=new THREE.Points(geo,starMat);pts.frustumCulled=false;scene.add(pts);
+})();
+
+// ── Singularity ────────────────────────────────────
+const singSprite=(function(){
+  const c=document.createElement('canvas');c.width=c.height=256;
+  const ctx=c.getContext('2d'),g=ctx.createRadialGradient(128,128,0,128,128,128);
+  g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.08,'rgba(210,230,255,0.96)');
+  g.addColorStop(0.30,'rgba(100,160,255,0.50)');g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,256,256);
+  const mat=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),blending:THREE.AdditiveBlending,transparent:true,opacity:0});
+  const sp=new THREE.Sprite(mat);sp.scale.set(3,3,1);scene.add(sp);return sp;
+})();
+
+// ── Shockwave ──────────────────────────────────────
+const shockMat=new THREE.ShaderMaterial({
+  uniforms:{uOp:{value:0}},vertexShader:SHOCK_VERT,fragmentShader:SHOCK_FRAG,
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,
+});
+const shockMesh=new THREE.Mesh(new THREE.SphereGeometry(1,48,24),shockMat);
+shockMesh.frustumCulled=false;scene.add(shockMesh);
+
+// ── Galaxies ───────────────────────────────────────
+function makeGalaxy(cfg){
+  const{cen,tiltAxis,tiltAngle,arms,scale,c1,c2,type,rotSpeed}=cfg;
+  const N=2800,geo=new THREE.BufferGeometry();
+  const pos=new Float32Array(N*3),col=new Float32Array(N*3),sz=new Float32Array(N),twk=new Float32Array(N);
+  const tMat=new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...tiltAxis).normalize(),tiltAngle);
+  const v=new THREE.Vector3(),C1=new THREE.Color(c1),C2=new THREE.Color(c2);
+  for(let i=0;i<N;i++){
+    let x,y,z;
+    if(type==='elliptical'){
+      const r=Math.pow(Math.random(),0.6)*scale,th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);
+      x=r*Math.sin(ph)*Math.cos(th);y=r*0.55*Math.sin(ph)*Math.sin(th);z=r*Math.cos(ph);
+    }else{
+      const t=Math.random(),arm=Math.floor(Math.random()*Math.max(arms,1));
+      const r=0.4+Math.pow(t,0.5)*scale,ang=(arm/Math.max(arms,1))*Math.PI*2+r*0.78+(Math.random()-0.5)*0.55;
+      const thick=0.12*(1-t*0.65)+Math.exp(-r*0.7)*0.4;
+      x=Math.cos(ang)*r;y=(Math.random()-0.5)*2*thick;z=Math.sin(ang)*r;
+    }
+    v.set(x,y,z).applyMatrix4(tMat);
+    pos[i*3]=v.x;pos[i*3+1]=v.y;pos[i*3+2]=v.z;
+    const nr=Math.sqrt(x*x+z*z)/scale;
+    const c=new THREE.Color().lerpColors(C1,C2,Math.min(nr,1));
+    col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
+    sz[i]=0.3+Math.random()*1.3;twk[i]=Math.random();
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('aCol',new THREE.BufferAttribute(col,3));
+  geo.setAttribute('sz',new THREE.BufferAttribute(sz,1));
+  geo.setAttribute('twink',new THREE.BufferAttribute(twk,1));
+  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(),200);
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{uOp:{value:0},uRot:{value:0},uTime:{value:0},uCen:{value:new THREE.Vector3(...cen)}},
+    vertexShader:GALAXY_VERT,fragmentShader:GALAXY_FRAG,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  });
+  const pts=new THREE.Points(geo,mat);pts.frustumCulled=false;scene.add(pts);
+  return{mat,rotSpeed:rotSpeed||0.035};
+}
+const galaxySystems=[
+  makeGalaxy({cen:[32,6,-22],  tiltAxis:[1,0,0.4],tiltAngle:0.35,arms:2,scale:7, c1:'#ffe4aa',c2:'#99ccff',type:'spiral',    rotSpeed:0.035}),
+  makeGalaxy({cen:[-26,-4,34], tiltAxis:[0.5,1,0],tiltAngle:1.1, arms:3,scale:6, c1:'#ffbb77',c2:'#7799ff',type:'spiral',    rotSpeed:0.028}),
+  makeGalaxy({cen:[12,32,-38], tiltAxis:[0,1,0.6],tiltAngle:0.7, arms:2,scale:5, c1:'#ffddbb',c2:'#bbddff',type:'spiral',    rotSpeed:0.042}),
+  makeGalaxy({cen:[-42,14,-8], tiltAxis:[0.8,0,1],tiltAngle:0.2, arms:4,scale:8, c1:'#ffd088',c2:'#88bbff',type:'spiral',    rotSpeed:0.022}),
+  makeGalaxy({cen:[22,-28,44], tiltAxis:[1,0.5,0],tiltAngle:0.9, arms:0,scale:5, c1:'#ffcc99',c2:'#ffaa77',type:'elliptical',rotSpeed:0.018}),
+  makeGalaxy({cen:[-16,24,32], tiltAxis:[0,0,1],  tiltAngle:1.5, arms:2,scale:4, c1:'#aaddff',c2:'#6699ff',type:'spiral',    rotSpeed:0.050}),
+  makeGalaxy({cen:[48,-8,18],  tiltAxis:[1,1,0],  tiltAngle:0.5, arms:3,scale:6, c1:'#ffe0aa',c2:'#aaddff',type:'spiral',    rotSpeed:0.031}),
+];
+
+// ── Nebulae (multi-lobe) ───────────────────────────
+const _glowCache={};
+function getGlowTex(r,g,b){
+  const key=`${r},${g},${b}`;if(_glowCache[key])return _glowCache[key];
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const ctx=c.getContext('2d'),gr=ctx.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0.00,`rgba(${r},${g},${b},1)`);gr.addColorStop(0.25,`rgba(${r},${g},${b},0.75)`);
+  gr.addColorStop(0.55,`rgba(${r},${g},${b},0.28)`);gr.addColorStop(0.82,`rgba(${r},${g},${b},0.06)`);
+  gr.addColorStop(1.00,`rgba(${r},${g},${b},0)`);
+  ctx.fillStyle=gr;ctx.fillRect(0,0,128,128);
+  const tex=new THREE.CanvasTexture(c);_glowCache[key]=tex;return tex;
+}
+function seededRng(seed){let s=seed;return()=>{s=(s*1664525+1013904223)>>>0;return s/0xffffffff;};}
+function makeNebula(cfg){
+  const{pos,radius,lobes,colors,seed}=cfg,rng=seededRng(seed),mats=[];
+  for(let i=0;i<lobes;i++){
+    const[r,g,b]=colors[Math.floor(rng()*colors.length)];
+    const theta=rng()*Math.PI*2,phi=Math.acos(2*rng()-1),dist=rng()*rng()*radius;
+    const ox=dist*Math.sin(phi)*Math.cos(theta),oy=dist*Math.sin(phi)*Math.sin(theta)*0.45,oz=dist*Math.cos(phi);
+    const mat=new THREE.SpriteMaterial({map:getGlowTex(r,g,b),blending:THREE.AdditiveBlending,transparent:true,opacity:0,depthWrite:false});
+    const sp=new THREE.Sprite(mat);
+    sp.position.set(pos[0]+ox,pos[1]+oy,pos[2]+oz);
+    sp.scale.set(radius*(0.28+rng()*0.55),radius*(0.28+rng()*0.55),1);
+    sp.frustumCulled=false;scene.add(sp);mats.push(mat);
+  }
+  return mats;
+}
+const nebulaMats=[
+  ...makeNebula({pos:[30,4,-20],  radius:20,lobes:12,seed:101,colors:[[255,45,75],[255,120,60],[220,30,50],[255,160,80]]}),
+  ...makeNebula({pos:[-22,-5,32], radius:17,lobes:10,seed:202,colors:[[55,105,255],[90,170,255],[70,130,240],[110,190,255]]}),
+  ...makeNebula({pos:[10,30,-35], radius:14,lobes:10,seed:303,colors:[[40,215,175],[80,255,140],[50,200,200],[100,240,160]]}),
+  ...makeNebula({pos:[-40,12,-6], radius:19,lobes:12,seed:404,colors:[[200,60,255],[255,80,200],[160,50,240],[255,110,180]]}),
+  ...makeNebula({pos:[22,-24,42], radius:15,lobes:10,seed:505,colors:[[255,70,50],[255,170,90],[230,50,40],[255,200,100]]}),
+];
+
+// ══════════════════════════════════════════════════════════════
+// VR BUTTON
+// ══════════════════════════════════════════════════════════════
+const vrBtnEl=document.getElementById('vr-btn');
+if(navigator.xr){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+    if(!ok)return;
+    vrBtnEl.style.display='block';
+    let sess=null;
+    vrBtnEl.addEventListener('click',async()=>{
+      if(!sess){try{sess=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});renderer.xr.setSession(sess);vrBtnEl.textContent='◈ Salir VR';sess.addEventListener('end',()=>{sess=null;vrBtnEl.textContent='◈ VR';});}catch(e){}}
+      else{sess.end();}
+    });
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+// AUDIO
+// ══════════════════════════════════════════════════════════════
+let audioCtx=null,tensOsc=null,tensGain=null,masterGain=null,bangFired=false;
+function startAudio(){
+  try{
+    audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    masterGain=audioCtx.createGain();masterGain.gain.value=1;masterGain.connect(audioCtx.destination);
+    tensOsc=audioCtx.createOscillator();tensGain=audioCtx.createGain();
+    tensOsc.type='sine';tensOsc.frequency.value=60;tensGain.gain.value=0;
+    tensOsc.connect(tensGain);tensGain.connect(masterGain);tensOsc.start();
+    [36,54,72].forEach((f,i)=>{
+      const osc=audioCtx.createOscillator(),g=audioCtx.createGain();
+      osc.type='sine';osc.frequency.value=f;
+      g.gain.setValueAtTime(0,audioCtx.currentTime);
+      g.gain.linearRampToValueAtTime(0,audioCtx.currentTime+BANG_T);
+      g.gain.linearRampToValueAtTime(0.09-i*0.025,audioCtx.currentTime+BANG_T+6);
+      osc.connect(g);g.connect(masterGain);osc.start();
+      const lfo=audioCtx.createOscillator(),lg=audioCtx.createGain();
+      lfo.frequency.value=0.04+i*0.02;lg.gain.value=f*0.07;
+      lfo.connect(lg);lg.connect(osc.frequency);lfo.start();
+    });
+  }catch(e){}
+}
+function updateTension(t){
+  if(!tensOsc||!tensGain||!audioCtx)return;
+  const pre=BANG_T-t;
+  if(pre>0&&pre<2.5){const r=1-pre/2.5;tensOsc.frequency.value=80+r*340;tensGain.gain.setTargetAtTime(0.06+r*0.10,audioCtx.currentTime,0.1);}
+  else if(pre<=0&&pre>-0.2){tensGain.gain.setTargetAtTime(0,audioCtx.currentTime,0.04);fireBang();}
+  else{tensGain.gain.setTargetAtTime(0,audioCtx.currentTime,0.4);}
+}
+function fireBang(){
+  if(bangFired||!audioCtx)return;bangFired=true;
+  const buf=audioCtx.createBuffer(1,audioCtx.sampleRate*0.9,audioCtx.sampleRate);
+  const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const src=audioCtx.createBufferSource();src.buffer=buf;
+  const g=audioCtx.createGain();g.gain.setValueAtTime(0.28,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.9);
+  const f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=200;
+  src.connect(f);f.connect(g);g.connect(masterGain);src.start();
+}
+
+// ══════════════════════════════════════════════════════════════
+// CAMERA CONTROLS
+// ══════════════════════════════════════════════════════════════
+let yaw=0,pitch=0,drag=false,pm={x:0,y:0};
+renderer.domElement.addEventListener('mousedown',e=>{drag=true;pm={x:e.clientX,y:e.clientY};});
+window.addEventListener('mouseup',()=>drag=false);
+window.addEventListener('mousemove',e=>{if(!drag)return;yaw-=(e.clientX-pm.x)*0.003;pitch-=(e.clientY-pm.y)*0.003;pitch=Math.max(-1.45,Math.min(1.45,pitch));pm={x:e.clientX,y:e.clientY};});
+let pt=null;
+renderer.domElement.addEventListener('touchstart',e=>{pt=e.touches[0];e.preventDefault();},{passive:false});
+window.addEventListener('touchend',()=>pt=null);
+window.addEventListener('touchmove',e=>{if(!pt)return;const tc=e.touches[0];yaw-=(tc.clientX-pt.clientX)*0.004;pitch-=(tc.clientY-pt.clientY)*0.004;pitch=Math.max(-1.45,Math.min(1.45,pitch));pt=tc;},{passive:true});
+
+// ══════════════════════════════════════════════════════════════
+// SIMULATION STATE & PAUSE CONTROL
+// ══════════════════════════════════════════════════════════════
+let simTime=0, running=false, paused=false;
+let lastPhaseT=-1, flashDone=false;
+let prevTS=0;
+
+const phaseEl   =document.getElementById('phase-name');
+const cosmicEl  =document.getElementById('cosmic-time');
+const progressEl=document.getElementById('progress-fill');
+const infoPanelEl=document.getElementById('info-panel');
+const pauseBadge =document.getElementById('pause-badge');
+const btnPause   =document.getElementById('btn-pause');
+
+function getCurrentPhaseIndex(t){
+  let idx=0;for(let i=0;i<PHASES.length;i++){if(t>=PHASES[i].t)idx=i;}return idx;
+}
+
+function updateInfoPanel(idx){
+  const ph=PHASES[idx];
+  document.getElementById('info-phase').textContent   = ph.name;
+  document.getElementById('info-cosmic').textContent  = ph.cosmic;
+  document.getElementById('info-temp').textContent    = ph.temp;
+  document.getElementById('info-density').textContent = ph.density;
+  document.getElementById('info-desc').textContent    = ph.desc;
+  const ul=document.getElementById('info-facts');
+  ul.innerHTML='';
+  ph.facts.forEach(f=>{ const li=document.createElement('li');li.textContent=f;ul.appendChild(li); });
+}
+
+function setPaused(val){
+  paused=val;
+  if(paused){
+    infoPanelEl.classList.add('visible');
+    pauseBadge.classList.add('visible');
+    btnPause.textContent='▶  Reanudar';
+    btnPause.classList.add('paused');
+    updateInfoPanel(getCurrentPhaseIndex(simTime));
+  } else {
+    infoPanelEl.classList.remove('visible');
+    pauseBadge.classList.remove('visible');
+    btnPause.textContent='⏸  Pausar';
+    btnPause.classList.remove('paused');
+  }
+}
+
+function jumpToPhase(idx){
+  idx=Math.max(0,Math.min(PHASES.length-1,idx));
+  simTime=PHASES[idx].t+0.02;
+  // Reset one-shot flags if jumping back before bang
+  if(simTime<BANG_T+0.1){ flashDone=false; bangFired=false; }
+  if(paused) updateInfoPanel(idx);
+}
+
+// Button controls
+btnPause.addEventListener('click',()=>setPaused(!paused));
+document.getElementById('btn-prev').addEventListener('click',()=>jumpToPhase(getCurrentPhaseIndex(simTime)-1));
+document.getElementById('btn-next').addEventListener('click',()=>jumpToPhase(getCurrentPhaseIndex(simTime)+1));
+
+// Keyboard controls
+window.addEventListener('keydown',e=>{
+  if(!running)return;
+  if(e.code==='Space'){e.preventDefault();setPaused(!paused);}
+  if(e.code==='ArrowRight'){e.preventDefault();jumpToPhase(getCurrentPhaseIndex(simTime)+1);}
+  if(e.code==='ArrowLeft') {e.preventDefault();jumpToPhase(getCurrentPhaseIndex(simTime)-1);}
+});
+
+// ══════════════════════════════════════════════════════════════
+// HUD UPDATE
+// ══════════════════════════════════════════════════════════════
+function updateHUD(t){
+  const ph=PHASES[getCurrentPhaseIndex(t)];
+  if(ph.t!==lastPhaseT){
+    lastPhaseT=ph.t;
+    phaseEl.style.opacity=cosmicEl.style.opacity='0';
+    setTimeout(()=>{phaseEl.textContent=ph.name;cosmicEl.textContent=ph.cosmic;phaseEl.style.opacity=cosmicEl.style.opacity='1';},350);
+    if(paused) updateInfoPanel(PHASES.indexOf(ph));
+  }
+  progressEl.style.width=Math.min(100,(t/SIM_END)*100)+'%';
+}
+
+function doFlash(){
+  if(flashDone)return;flashDone=true;
+  const el=document.getElementById('flash');
+  el.style.transition='opacity 0.04s';el.style.opacity='1';
+  setTimeout(()=>{el.style.transition='opacity 3.2s ease-out';el.style.opacity='0';},55);
+}
+
+// ══════════════════════════════════════════════════════════════
+// RENDER LOOP  (manual delta — enables pause/jump)
+// ══════════════════════════════════════════════════════════════
+renderer.setAnimationLoop((timestamp)=>{
+  // Manual timing so we can pause
+  if(running&&!paused){
+    const dt=prevTS>0?Math.min((timestamp-prevTS)/1000,0.1):0;
+    simTime+=dt;
+  }
+  prevTS=timestamp;
+
+  const t=simTime, ab=t-BANG_T;
+
+  if(!renderer.xr.isPresenting){
+    camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+    if(ab>0&&ab<1.6){const s=0.024*Math.exp(-ab*2.1);camera.position.x=(Math.random()-0.5)*s;camera.position.y=(Math.random()-0.5)*s;camera.position.z=(Math.random()-0.5)*s*0.35;}
+    else if(ab>=1.6){camera.position.set(0,0,0);}
+  }
+
+  if(ab<0){
+    const w=Math.max(0,(t-0.3)/(BANG_T-0.3));
+    const pl=1.0+0.28*Math.sin(t*(1.5+w*7))*w;
+    singSprite.material.opacity=Math.min(w*w*1.3,1.0);
+    singSprite.scale.set((1.5+w*4)*pl,(1.5+w*4)*pl,1);
+    mainMat.uniforms.uAge.value=-99;mainMat.uniforms.uBurst.value=0;
+    shockMat.uniforms.uOp.value=0;shockMesh.scale.set(0.001,0.001,0.001);
+    starMat.uniforms.uFade.value=0;
+    for(const gs of galaxySystems)gs.mat.uniforms.uOp.value=0;
+    for(const m of nebulaMats)m.opacity=0;
+    if(!paused)updateTension(t);
+  } else {
+    if(ab<0.05)doFlash();
+    singSprite.material.opacity=Math.max(0,1.0-ab*10);
+    mainMat.uniforms.uAge.value=ab;
+    mainMat.uniforms.uBurst.value=Math.min(1.0,ab*3.5);
+    starMat.uniforms.uFade.value=Math.min(1.0,Math.max(0,(ab-8)/14.0));
+
+    if(ab<14){shockMesh.scale.set(ab*38+0.1,ab*38+0.1,ab*38+0.1);shockMat.uniforms.uOp.value=Math.max(0,0.72*Math.exp(-ab*0.52));}
+    else{shockMat.uniforms.uOp.value=0;}
+
+    if(t>=GALAXY_T){
+      const ga=t-GALAXY_T,gopac=Math.min(1.0,ga/9.0);
+      mainMat.uniforms.uFade.value=Math.max(0.22,1.0-ga*0.045);
+      for(const gs of galaxySystems){gs.mat.uniforms.uOp.value=gopac;gs.mat.uniforms.uRot.value=ga*gs.rotSpeed;gs.mat.uniforms.uTime.value=ga;}
+    } else {
+      mainMat.uniforms.uFade.value=1.0;
+      for(const gs of galaxySystems)gs.mat.uniforms.uOp.value=0;
+    }
+
+    if(t>=NEBULA_T){
+      const na=t-NEBULA_T,base=Math.min(0.60,na/11.0);
+      nebulaMats.forEach((m,i)=>{ m.opacity=base*(0.55+0.45*((i*7+13)%17/17)); });
+    } else {
+      for(const m of nebulaMats)m.opacity=0;
+    }
+  }
+
+  updateHUD(t);
+  renderer.render(scene,camera);
+});
+
+// ══════════════════════════════════════════════════════════════
+// START
+// ══════════════════════════════════════════════════════════════
+document.getElementById('s-btn').addEventListener('click',()=>{
+  const sc=document.getElementById('start-screen');
+  sc.style.opacity='0';sc.style.pointerEvents='none';
+  setTimeout(()=>sc.remove(),1400);
+  startAudio();running=true;
+  phaseEl.textContent='La Nada';cosmicEl.textContent='antes del tiempo';
+  phaseEl.style.opacity=cosmicEl.style.opacity='1';
+});
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
